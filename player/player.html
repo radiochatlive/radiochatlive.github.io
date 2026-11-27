@@ -566,9 +566,8 @@ const STREAMS = {
   live: { name: "ΚΥΡΙΟΣ ΣΕΡΒΕΡ", streamUrl: "https://freestream.hu:8340/trela233", statusUrl: "https://freestream.hu:8340/status-json.xsl?mount=/trela233" },
   backup: { 
     name: "BACKUP ΣΕΡΒΕΡ", 
-    streamUrl: "https://stream.zeno.fm/x8gduy6xd48uv", 
-    zenoStationId: "x8gduy6xd48uv", 
-    zenoMetaUrl: (id) => `https://api.zeno.fm/mounts/metadata/subscribe/${id}` 
+    streamUrl: "https://radio.nitro-server.uk/listen/radiofos/radio.mp3",
+    metaUrl: "https://radio.nitro-server.uk/api/nowplaying/radiofos"
   }
 };
 const originalRadioName = "Radio  LIVE";
@@ -576,7 +575,7 @@ let audio = new Audio(); audio.crossOrigin = "anonymous";
 let audioCtx, analyser, dataArray, bufferLength, sourceNode;
 let isPlaying = false, isLive = true, retryIntervalMs = 60000;
 let isIntroActive = false, hasIntroPlayed = false;
-let zenoEventSource = null;
+let backupMetaInterval = null;
 
 // Flags για ορατότητα
 let playerIsVisible = true;
@@ -756,36 +755,39 @@ function updateUIWithTitle(titleText) {
   }
 }
 
-function startZenoMetadata() {
-  stopZenoMetadata();
-  const url = STREAMS.backup.zenoMetaUrl(STREAMS.backup.zenoStationId);
-  try {
-    zenoEventSource = new EventSource(url);
-    zenoEventSource.addEventListener('message', function(event) {
-      try {
-        const data = JSON.parse(event.data);
-        if (data && data.streamTitle) {
-          updateUIWithTitle(data.streamTitle);
-        }
-      } catch (err) {}
-    });
-    zenoEventSource.onerror = function() {};
-  } catch (e) {
-    updateUIWithTitle(originalRadioName);
-  }
+function startBackupMetadata() {
+  stopBackupMetadata();
+  const fetchBackupTitle = async () => {
+    try {
+      const r = await fetch(STREAMS.backup.metaUrl + "?t=" + Date.now());
+      const data = await r.json();
+      let title = "";
+      if (data && data.now_playing && data.now_playing.song) {
+        const song = data.now_playing.song;
+        title = song.title || "";
+        if (song.artist) title = song.artist + " - " + title;
+      }
+      if (title) updateUIWithTitle(title);
+      else updateUIWithTitle(originalRadioName);
+    } catch (e) {
+      updateUIWithTitle(originalRadioName);
+    }
+  };
+  fetchBackupTitle();
+  backupMetaInterval = setInterval(fetchBackupTitle, 15000);
 }
 
-function stopZenoMetadata() {
-  if (zenoEventSource) {
-    zenoEventSource.close();
-    zenoEventSource = null;
+function stopBackupMetadata() {
+  if (backupMetaInterval) {
+    clearInterval(backupMetaInterval);
+    backupMetaInterval = null;
   }
 }
 
 async function fetchTitle() {
   if(isIntroActive) return;
   if (isLive) {
-    stopZenoMetadata();
+    stopBackupMetadata();
     const url = STREAMS.live.statusUrl;
     try {
       const r = await fetch(url + (url.includes('?') ? '&' : '?') + "t=" + Date.now());
@@ -801,8 +803,8 @@ async function fetchTitle() {
       updateUIWithTitle(originalRadioName); 
     }
   } else {
-    if (!zenoEventSource) {
-      startZenoMetadata();
+    if (!backupMetaInterval) {
+      startBackupMetadata();
     }
   }
 }
@@ -826,9 +828,9 @@ async function playStream(url, live = true) {
   isLive = live;
 
   if (live) {
-    stopZenoMetadata();
+    stopBackupMetadata();
   } else {
-    startZenoMetadata();
+    startBackupMetadata();
   }
 
   modalText.textContent = live ? "Φόρτωση live streaming" : "Σύνδεση με Backup Server...";
@@ -871,7 +873,7 @@ audio.addEventListener('error', () => {
     loadingModal.style.display = "none";
     statusEl.textContent = "Offline";
     statusEl.className = "offair";
-    stopZenoMetadata();
+    stopBackupMetadata();
     isPlaying = false;
     btn.textContent = "Play";
   }
@@ -889,7 +891,7 @@ audio.addEventListener('ended', () => {
     loadingModal.style.display = "none";
     statusEl.textContent = "Offline";
     statusEl.className = "offair";
-    stopZenoMetadata();
+    stopBackupMetadata();
     isPlaying = false;
     btn.textContent = "Play";
   }
@@ -1027,7 +1029,7 @@ btn.addEventListener('click', () => {
     statusEl.className = "offair";
     isPlaying = false;
     loadingModal.style.display = "none";
-    stopZenoMetadata();
+    stopBackupMetadata();
   } else {
     playStream(STREAMS.live.streamUrl, true);
     isPlaying = true;
