@@ -370,7 +370,7 @@ body {
 const LIVE_URL = "https://freestream.hu:8340/trela233";
 const STATUS_URL = "https://freestream.hu:8340/status-json.xsl?mount=/trela233";
 const INTRO_URL = "Το μοναδικό ραδιόφωνο.mp3";
-const originalRadioName = "Radio Garifalo live";
+const originalRadioName = "Radio Filotimo live";
 
 // Ενσωματωμένη λίστα τραγουδιών και baseUrl
 const baseUrl = 'https://monumental-marshmallow-3d1d68.netlify.app/';
@@ -637,7 +637,7 @@ function handleStreamStateChange() {
 function switchToLive() {
   isPlayingAuto = false;
   lastMode = "live";
-  statusEl.textContent = "ON AIR Radio Garifalo";
+  statusEl.textContent = "ON AIR Radio Filotimo";
   statusEl.className = "onair";
   
   playlistControls.classList.remove('show');
@@ -915,7 +915,7 @@ async function startIntro() {
   audio.src = INTRO_URL;
   statusEl.textContent = "Παίζει Intro...";
   statusEl.className = "loading";
-  updateUIWithTitle("Καλώς ήρθατε στο Radio Garifalo");
+  updateUIWithTitle("Καλώς ήρθατε στο Radio Filotimo");
   skipBtn.style.display = "flex";
   playlistControls.classList.remove('show');
   progressContainer.classList.remove('show');
