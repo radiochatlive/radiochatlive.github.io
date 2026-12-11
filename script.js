@@ -1,5 +1,7 @@
 ﻿const SUPABASE_URL = 'https://hfnzcltouedgzcsykszq.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmbnpjbHRvdWVkZ3pjc3lrc3pxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNDg4MzksImV4cCI6MjA5ODcyNDgzOX0.YzzRX-XIRF40iMpA3GXXUvvUrahtTE7Ru6DCrn4ktFA';
+const AUTH_FUNCTION_URL = SUPABASE_URL + '/functions/v1/auth-check';
+
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   global: {
     headers: {
@@ -52,6 +54,23 @@ function showLoginError(message) {
   void loginBox.offsetWidth;
   loginBox.classList.add('shake');
   setTimeout(function() { loginBox.classList.remove('shake'); }, 500);
+}
+
+async function callAuthFunction(payload) {
+  const res = await fetch(AUTH_FUNCTION_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Σφάλμα επαλήθευσης.');
+  }
+  return data;
 }
 
 function togglePlayer() { if (isPlayerOpen) closePlayer(); else openPlayer(); }
@@ -794,19 +813,21 @@ async function registerUser() {
   if (!username || !password) { showLoginError('⚠️ Συμπλήρωσε όνομα και κωδικό!'); return; }
   if (username.includes(':')) { showLoginError('⚠️ Το όνομα δεν μπορεί να περιέχει ":"'); return; }
   if (password.length < 3) { showLoginError('⚠️ Ο κωδικός πρέπει να είναι τουλάχιστον 3 χαρακτήρες!'); return; }
-  var isBanned = await checkIfBanned(username);
-  if (isBanned) { showLoginError('🚫 Αυτό το όνομα είναι banned!'); return; }
+
   try {
-    var existing = await client.from('registered_users').select('uid').eq('username', username.toLowerCase()).maybeSingle();
-    if (existing.data) { showLoginError('❌ Αυτό το όνομα είναι ήδη κατοχυρωμένο!'); return; }
-    var newUid = 'uid_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-    await client.from('registered_users').insert([{ uid: newUid, username: username.toLowerCase(), password: password, avatar: null, created_at: Date.now(), can_video_call: 'true', can_private_chat: 'false' }]);
-    localStorage.setItem('chat_uid', newUid);
+    var data = await callAuthFunction({
+      action: 'register',
+      username: username,
+      password: password
+    });
+    localStorage.setItem('chat_uid', data.uid);
     localStorage.setItem('chat_username', username);
     localStorage.setItem('chat_password', password);
     alert('✅ Ο λογαριασμός δημιουργήθηκε.');
     window.location.reload();
-  } catch(e) { showLoginError('Σφάλμα: ' + e.message); }
+  } catch (e) {
+    showLoginError(e.message);
+  }
 }
 
 async function goChat(isAutoLogin) {
@@ -815,63 +836,25 @@ async function goChat(isAutoLogin) {
   if (!username || !password) { showLoginError('⚠️ Συμπλήρωσε όνομα και κωδικό!'); return; }
 
   try {
-    var adminCheck = await client.from('admins')
-      .select('username, password')
-      .eq('username', username.toLowerCase())
-      .maybeSingle();
-    
-    if (adminCheck.data && adminCheck.data.password === password) {
-      try { await client.from('active_sessions').delete().eq('username', username.toLowerCase()); } catch(e) {}
-      localStorage.setItem('chat_uid', 'sakis_uid');
-      localStorage.setItem('chat_username', username);
-      localStorage.setItem('chat_password', password);
-      await enterChat(username, 'sakis_uid');
-      return;
-    }
-  } catch(e) {}
+    var data = await callAuthFunction({
+      action: 'login',
+      username: username,
+      password: password,
+      sessionId: currentSessionId
+    });
 
-  var isBanned = await checkIfBanned(username);
-  if (isBanned) {
-    showLoginError('🚫 Αυτό το όνομα είναι banned!');
-    if (isAutoLogin) { localStorage.removeItem('chat_username'); localStorage.removeItem('chat_password'); localStorage.removeItem('chat_uid'); }
-    return;
-  }
-
-  var regData = null;
-  try {
-    var result = await client.from('registered_users').select('*').eq('username', username.toLowerCase()).maybeSingle();
-    regData = result.data;
-  } catch(e) { regData = null; }
-
-  if (!regData) {
-    showLoginError('❌ Δεν υπάρχει λογαριασμός. Κάνε εγγραφή!');
-    if (isAutoLogin) { localStorage.removeItem('chat_username'); localStorage.removeItem('chat_password'); localStorage.removeItem('chat_uid'); }
-    return;
-  }
-
-  if (regData.password !== password) {
-    showLoginError('❌ Λάθος κωδικός!');
-    if (isAutoLogin) { localStorage.removeItem('chat_username'); localStorage.removeItem('chat_password'); localStorage.removeItem('chat_uid'); }
-    return;
-  }
-
-  var targetUid = regData.uid;
-
-  try {
-    var sessionResult = await client.from('active_sessions').select('*').eq('username', username.toLowerCase()).maybeSingle();
-    if (sessionResult.data) {
-      if (sessionResult.data.session_id !== currentSessionId) {
-        showLoginError('⚠️ Ο λογαριασμός είναι ήδη συνδεδεμένος σε άλλη συσκευή!');
-        if (isAutoLogin) { localStorage.removeItem('chat_username'); localStorage.removeItem('chat_password'); localStorage.removeItem('chat_uid'); }
-        return;
-      }
-    }
-    await client.from('active_sessions').upsert([{ username: username.toLowerCase(), session_id: currentSessionId, timestamp: Date.now() }]);
-    localStorage.setItem('chat_uid', targetUid);
+    localStorage.setItem('chat_uid', data.uid);
     localStorage.setItem('chat_username', username);
     localStorage.setItem('chat_password', password);
-    await enterChat(username, targetUid);
-  } catch(e) { showLoginError('Σφάλμα: ' + e.message); }
+    await enterChat(username, data.uid);
+  } catch (e) {
+    showLoginError(e.message);
+    if (isAutoLogin) {
+      localStorage.removeItem('chat_username');
+      localStorage.removeItem('chat_password');
+      localStorage.removeItem('chat_uid');
+    }
+  }
 }
 
 function initPeerJS() {
