@@ -600,8 +600,8 @@ async function handleAvatarUpload(_0x665822) {
     if (_0x2722d6.error) throw _0x2722d6.error;
     userAvatars[currentUid] = _0x51397b;
     localStorage.setItem("user_avatar_" + currentUid, _0x51397b);
-    // ΔΙΟΡΘΩΣΗ 3: Αποθήκευση και με βάση το username για offline εμφάνιση
-    localStorage.setItem("user_avatar_uname_" + currentUser.toLowerCase(), _0x51397b);
+    // FIX 1: Αποθήκευση και με βάση το username
+    localStorage.setItem("avatar_by_name_" + _0x3c28a6, _0x51397b);
     var _0x265d75 = {};
     _0x265d75.uid = currentUid;
     _0x265d75.username = currentUser;
@@ -654,10 +654,12 @@ function linkify(_0x38e6a8) {
     );
   });
 }
+// FIX 2: Η getAvatarHtml ψάχνει και με βάση το username
 function getAvatarHtml(_0x201362, _0x3442a2) {
-  // ΔΙΟΡΘΩΣΗ 1: Έλεγχος και μέσω username αν δεν βρεθεί μέσω uid
   var _0x5a7ab9 =
-    userAvatars[_0x3442a2] || localStorage.getItem("user_avatar_" + _0x3442a2) || localStorage.getItem("user_avatar_uname_" + _0x201362.toLowerCase());
+    userAvatars[_0x3442a2] ||
+    localStorage.getItem("user_avatar_" + _0x3442a2) ||
+    localStorage.getItem("avatar_by_name_" + _0x201362.toLowerCase());
   var _0x1cced3 = _0x201362.toLowerCase() === "sakis";
   var _0x19c5ca = _0x1cced3 ? "msg-avatar admin-avatar" : "msg-avatar";
   if (_0x5a7ab9)
@@ -1296,10 +1298,8 @@ function setupPresenceInitial() {
             if (_0x48aa6a.avatar) {
               userAvatars[_0x48aa6a.uid] = _0x48aa6a.avatar;
               localStorage.setItem("user_avatar_" + _0x48aa6a.uid, _0x48aa6a.avatar);
-              // ΔΙΟΡΘΩΣΗ 4: Αποθήκευση και με βάση το username κατά το presence sync
-              if (_0x48aa6a.username) {
-                localStorage.setItem("user_avatar_uname_" + _0x48aa6a.username.toLowerCase(), _0x48aa6a.avatar);
-              }
+              // FIX 3: Αποθήκευση και με βάση το username
+              localStorage.setItem("avatar_by_name_" + _0x48aa6a.username.toLowerCase(), _0x48aa6a.avatar);
             }
           }
         });
@@ -1602,13 +1602,7 @@ async function enterChat(_0x40d31a, _0x3ba976) {
   document.getElementById("loginDiv").style.display = "none";
   document.getElementById("chatApp").style.display = "flex";
   document.getElementById("msgInput").focus();
-  await loadMessages();
-  subscribeToMessages();
-  subscribeToBans();
-  if (presenceChannel)
-    try {
-      await presenceChannel.track(_0x57f2bd);
-    } catch (_0x1c29e2) {}
+  // FIX 4: Φόρτωση ΟΛΩΝ των avatars ΠΡΙΝ τα μηνύματα, με αποθήκευση και με βάση το username
   try {
     var _0x53d9d1 = await client
       .from("user_avatars")
@@ -1616,9 +1610,7 @@ async function enterChat(_0x40d31a, _0x3ba976) {
     if (_0x53d9d1.data)
       _0x53d9d1.data.forEach(function (_0x225c2c) {
         var uname = _0x225c2c.username.toLowerCase();
-        // ΔΙΟΡΘΩΣΗ 2: Αποθήκευση φωτογραφίας και με βάση το username για offline χρήστες
-        localStorage.setItem("user_avatar_uname_" + uname, _0x225c2c.avatar_url);
-        
+        localStorage.setItem("avatar_by_name_" + uname, _0x225c2c.avatar_url);
         Object.keys(onlineUsers).forEach(function (_0x4fbd5b) {
           if (
             onlineUsers[_0x4fbd5b].username &&
@@ -1640,6 +1632,13 @@ async function enterChat(_0x40d31a, _0x3ba976) {
         }
       });
   } catch (_0x1428c2) {}
+  await loadMessages();
+  subscribeToMessages();
+  subscribeToBans();
+  if (presenceChannel)
+    try {
+      await presenceChannel.track(_0x57f2bd);
+    } catch (_0x1c29e2) {}
   updateUserList();
   updateUnreadBadge();
 }
