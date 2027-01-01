@@ -1,6 +1,4 @@
-﻿
-
-function isAuthenticatedSession() {
+﻿function isAuthenticatedSession() {
   return Boolean(currentUser && currentUid && currentSessionId);
 }
 
@@ -1131,7 +1129,8 @@ async function startPrivateChat(_0x2a20a7, _0x2f3b69) {
   document.getElementById("msgInput").placeholder = "Γράψε ιδιωτικό...";
   document.getElementById("emojiPanel").classList.remove("show");
   if (window.innerWidth <= 768) closeSidebar();
-  loadPrivateMessages(_0x2a20a7, _0x2f3b69);
+  await loadPrivateMessages(_0x2a20a7, _0x2f3b69);
+  flushPendingMp3ForPeer(_0x2a20a7);
 }
 function closePrivateChat() {
   currentPrivateChat = null;
@@ -1764,6 +1763,7 @@ async function enterChat(_0x40d31a, _0x3ba976) {
   await loadMessages();
   subscribeToMessages();
   subscribeToBans();
+  initLiveMp3Channel();
   if (presenceChannel)
     try {
       await presenceChannel.track(_0x57f2bd);
@@ -2484,12 +2484,13 @@ async function loadUnreadInbox() {
     scrollMessagesToBottom(100);
   } catch (_0x2fbe41) {}
 }
-// === Live MP3 (χωρίς αποθήκευση στη βάση δεδομένων) ===
+
 var liveMp3Channel = null;
 var incomingMp3Chunks = {};
+var pendingMp3ByPeer = {};
 var liveMp3ObjectUrls = [];
-var MP3_MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB όριο για ομαλή live μεταφορά
-var MP3_CHUNK_SIZE = 48 * 1024; // ~48KB ανά chunk
+var MP3_MAX_SIZE_BYTES = 8 * 1024 * 1024;
+var MP3_CHUNK_SIZE = 48 * 1024;
 
 function triggerMp3Upload() {
   if (!isAuthenticatedSession()) {
@@ -2504,22 +2505,24 @@ function initLiveMp3Channel() {
   if (liveMp3Channel) return;
   liveMp3Channel = client
     .channel("radiochat-live-mp3", {
-      config: { broadcast: { self: true } }
+      config: { broadcast: { self: true } },
     })
     .on("broadcast", { event: "mp3_chunk" }, function (res) {
       var p = res && res.payload;
       if (!p || !p.transferId) return;
 
-      // Αν είναι privé, το δέχονται ΜΟΝΟ ο αποστολέας και ο παραλήπτης
       if (p.isPrivate) {
-        if (p.senderUid !== currentUid && p.receiverUid !== currentUid) return;
+        var me = String(currentUid || "").toLowerCase();
+        var s = String(p.senderUid || "").toLowerCase();
+        var r = String(p.receiverUid || "").toLowerCase();
+        if (me !== s && me !== r) return;
       }
 
       if (!incomingMp3Chunks[p.transferId]) {
         incomingMp3Chunks[p.transferId] = {
           meta: p,
           chunks: new Array(p.totalChunks),
-          received: 0
+          received: 0,
         };
       }
 
@@ -2546,21 +2549,28 @@ function initLiveMp3Channel() {
           liveMp3ObjectUrls.push(blobUrl);
 
           var isPrivate = Boolean(entry.meta.isPrivate);
+          var meUid = String(currentUid || "").toLowerCase();
+          var sUid = String(entry.meta.senderUid || "").toLowerCase();
+          var rUid = String(entry.meta.receiverUid || "").toLowerCase();
+          var activePeer = String(currentPrivateChat || "").toLowerCase();
+
           var belongsToCurrentView = isPrivate
-            ? (currentPrivateChat && (entry.meta.senderUid === currentPrivateChat || entry.meta.receiverUid === currentPrivateChat))
+            ? Boolean(activePeer && (activePeer === sUid || activePeer === rUid))
             : !currentPrivateChat;
 
-          if (isPrivate && entry.meta.receiverUid === currentUid && !belongsToCurrentView) {
-            if (!unreadPrivateMessages[entry.meta.senderUid]) unreadPrivateMessages[entry.meta.senderUid] = 0;
+          if (isPrivate && meUid === rUid && !belongsToCurrentView) {
+            if (!pendingMp3ByPeer[sUid]) pendingMp3ByPeer[sUid] = [];
+            pendingMp3ByPeer[sUid].push({ meta: entry.meta, blobUrl: blobUrl });
+            if (!unreadPrivateMessages[entry.meta.senderUid])
+              unreadPrivateMessages[entry.meta.senderUid] = 0;
             unreadPrivateMessages[entry.meta.senderUid]++;
             showToast(entry.meta.senderName + " (🎵 MP3)", entry.meta.senderUid);
             playNotificationSound();
             updateUserList();
-          }
-
-          if (belongsToCurrentView) {
+            updateUnreadBadge();
+          } else if (belongsToCurrentView) {
             addLiveMp3ToUI(entry.meta, blobUrl);
-            if (entry.meta.senderUid !== currentUid) playNotificationSound();
+            if (meUid !== sUid) playNotificationSound();
           }
         } catch (err) {
           console.error("MP3 decode error:", err);
@@ -2570,31 +2580,53 @@ function initLiveMp3Channel() {
     .subscribe();
 }
 
+function flushPendingMp3ForPeer(peerUid) {
+  var key = String(peerUid || "").toLowerCase();
+  if (!key || !pendingMp3ByPeer[key] || !pendingMp3ByPeer[key].length) return;
+  pendingMp3ByPeer[key].forEach(function (item) {
+    addLiveMp3ToUI(item.meta, item.blobUrl);
+  });
+  delete pendingMp3ByPeer[key];
+}
+
 function addLiveMp3ToUI(meta, blobUrl) {
   var container = document.getElementById("msgContainer");
   if (!container) return;
 
   var msgDiv = document.createElement("div");
-  var isOwn = meta.senderUid === currentUid;
-  msgDiv.className = "msg" + (isOwn ? " own" : "") + (meta.isPrivate ? " private" : "");
+  var isOwn =
+    String(meta.senderUid || "").toLowerCase() ===
+    String(currentUid || "").toLowerCase();
+  msgDiv.className =
+    "msg" + (isOwn ? " own" : "") + (meta.isPrivate ? " private" : "");
 
-  var avatarHtml = getAvatarHtml(meta.senderName || "Άγνωστος", meta.senderUid || "unknown");
+  var avatarHtml = getAvatarHtml(
+    meta.senderName || "Άγνωστος",
+    meta.senderUid || "unknown",
+  );
   var timeStr = new Date(meta.timestamp || Date.now()).toLocaleTimeString("el", {
     hour: "2-digit",
-    minute: "2-digit"
+    minute: "2-digit",
   });
 
   msgDiv.innerHTML =
     avatarHtml +
     '<div class="msg-content">' +
-      '<div class="user">' + escapeHtml(meta.senderName || "Άγνωστος") + '</div>' +
-      '<div class="text">' +
-        '<div class="mp3-live-badge">🎵 Live MP3 (προσωρινό)</div>' +
-        '<div class="mp3-live-title">' + escapeHtml(meta.fileName || "track.mp3") + '</div>' +
-        '<div class="msg-audio-wrapper"><audio controls src="' + blobUrl + '" preload="metadata"></audio></div>' +
-      '</div>' +
-      '<div class="time">' + timeStr + '</div>' +
-    '</div>';
+    '<div class="user">' +
+    escapeHtml(meta.senderName || "Άγνωστος") +
+    "</div>" +
+    '<div class="text">' +
+    '<div class="mp3-live-badge">🎵 Live MP3 (προσωρινό)</div>' +
+    '<div class="mp3-live-title">' +
+    escapeHtml(meta.fileName || "track.mp3") +
+    "</div>" +
+    '<div class="msg-audio-wrapper"><audio controls src="' +
+    blobUrl +
+    '" preload="metadata"></audio></div>' +
+    "</div>" +
+    '<div class="time">' +
+    timeStr +
+    "</div></div>";
 
   container.appendChild(msgDiv);
   scrollMessagesToBottom(50);
@@ -2617,7 +2649,8 @@ async function handleMp3Upload(event) {
   var file = event.target.files[0];
   if (!file) return;
 
-  var isMp3 = file.type === "audio/mpeg" || file.name.toLowerCase().endsWith(".mp3");
+  var isMp3 =
+    file.type === "audio/mpeg" || file.name.toLowerCase().endsWith(".mp3");
   if (!isMp3) {
     alert("Μόνο αρχεία MP3!");
     event.target.value = "";
@@ -2651,7 +2684,8 @@ async function handleMp3Upload(event) {
   try {
     var arrayBuffer = await file.arrayBuffer();
     var totalChunks = Math.ceil(arrayBuffer.byteLength / MP3_CHUNK_SIZE);
-    var transferId = "mp3_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
+    var transferId =
+      "mp3_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
     var nowTs = Date.now();
 
     for (var i = 0; i < totalChunks; i++) {
@@ -2672,8 +2706,11 @@ async function handleMp3Upload(event) {
           timestamp: nowTs,
           chunkIndex: i,
           totalChunks: totalChunks,
-          data: sliceB64
-        }
+          data: sliceB64,
+        },
+      });
+      await new Promise(function (r) {
+        setTimeout(r, 25);
       });
     }
   } catch (err) {
@@ -2687,12 +2724,9 @@ async function handleMp3Upload(event) {
 
 window.addEventListener("beforeunload", function () {
   liveMp3ObjectUrls.forEach(function (u) {
-    try { URL.revokeObjectURL(u); } catch (e) {}
+    try {
+      URL.revokeObjectURL(u);
+    } catch (e) {}
   });
   liveMp3ObjectUrls = [];
-});
-
-// Ενεργοποίηση του live καναλιού MP3 μόλις φορτώσει η σελίδα
-window.addEventListener("load", function () {
-  setTimeout(initLiveMp3Channel, 1000);
 });
