@@ -225,7 +225,7 @@ function showJoinNotice(username, uid, playSoundForOthers, isSelf) {
   notice.className = "join-notice";
   notice.textContent = isSelf
     ? "Καλώς ήρθες στην εκπομπή μας! " + username + ",Μουσική, παρέα και chat σε μία συχνότητα."
-    : "Μπήκε στο chat  " + username;
+    : "Μπήκε στο chat - " + username;
   container.appendChild(notice);
 
   scrollMessagesToBottom(80);
