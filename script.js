@@ -224,7 +224,7 @@ function showJoinNotice(username, uid, playSoundForOthers, isSelf) {
   var notice = document.createElement("div");
   notice.className = "join-notice";
   notice.textContent = isSelf
-    ? "Καλώς ήρθες " + username + ", radio chat tv live"
+    ? "Καλώς ήρθες στην εκπομπή μας! " + username + ",Μουσική, παρέα και chat σε μία συχνότητα."
     : "Μπήκε στο chat  " + username;
   container.appendChild(notice);
 
