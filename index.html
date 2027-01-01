@@ -40,7 +40,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease, opacity 3.5s ease;
         box-shadow: 0 0 6px #ff0055, 0 0 12px rgba(255, 0, 85, 0.6);
         animation: redPulse 1.8s infinite ease-in-out;
         outline: none;
@@ -96,7 +96,7 @@
     .my-content {
       padding: 120px 40px 40px 40px;
       color: white; 
-      transition: opacity 0.4s ease;
+      transition: opacity 3.5s ease;
     }
 
     /* ΤΟ IFRAME ΤΟΥ ΡΑΔΙΟΦΩΝΟΥ ΜΕ ΠΟΛΥ ΠΙΟ ΜΑΛΑΚΟ ΚΑΙ ΑΡΓΟ ΕΦΕ */
@@ -112,7 +112,7 @@
       opacity: 0;
       visibility: hidden;
       transform: scale(0.99);
-      transition: opacity 5.2s ease-out, transform 5.2s ease-out, visibility 5.2s;
+      transition: opacity 9s ease-out, transform 9s ease-out, visibility 0s linear 9s;
       pointer-events: none;
     }
 
@@ -122,6 +122,7 @@
       visibility: visible;
       transform: scale(1);
       pointer-events: auto;
+      transition: opacity 9s ease-out, transform 9s ease-out, visibility 0s linear 0s;
     }
   </style>
 
@@ -297,17 +298,18 @@
       btn.style.opacity = '0';
       playerBtn.style.opacity = '0';
       mainBody.style.opacity = '0';
-      
+
+      viewer.src = url;
+
+      setTimeout(() => {
+        viewer.classList.add('show-effect');
+      }, 1500);
+
       setTimeout(() => {
         btn.style.display = 'none';
         playerBtn.style.display = 'none';
         mainBody.style.display = 'none';
-      }, 300);
-      
-      viewer.src = url;
-      setTimeout(() => {
-        viewer.classList.add('show-effect');
-      }, 50);
+      }, 3500);
     }
 
     btn.addEventListener('click', () => openIframe('chat.html'));
@@ -316,3 +318,4 @@
   <script src="lock.js"></script>
 </body>
 </html>
+
