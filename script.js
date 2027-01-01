@@ -2509,7 +2509,6 @@ var incomingMp3Chunks = {};
 var pendingMp3ByPeer = {};
 var pendingMp3Uploads = {};
 var liveMp3ObjectUrls = [];
-var MP3_MAX_SIZE_BYTES = 8 * 1024 * 1024;
 var MP3_CHUNK_SIZE = 48 * 1024;
 
 function setMp3ButtonLoading(transferId, fileName, origHtml) {
@@ -2519,25 +2518,17 @@ function setMp3ButtonLoading(transferId, fileName, origHtml) {
     pendingMp3Uploads[transferId] = {
       btn: btn,
       origHtml: origHtml || btn.innerHTML,
-      timer: null,
     };
   }
   btn.innerHTML = '<div class="spinner"></div>';
   btn.classList.add("loading");
   btn.disabled = true;
   btn.title = "Αποστολή MP3: " + (fileName || "track.mp3") + "...";
-
-  clearTimeout(pendingMp3Uploads[transferId].timer);
-  pendingMp3Uploads[transferId].timer = setTimeout(function () {
-    clearMp3ButtonLoading(transferId);
-    alert("⚠️ Η αποστολή του MP3 καθυστέρησε ή δεν επιβεβαιώθηκε. Δοκίμασε ξανά.");
-  }, 60000);
 }
 
 function clearMp3ButtonLoading(transferId) {
   var entry = pendingMp3Uploads[transferId];
   if (!entry) return;
-  clearTimeout(entry.timer);
   delete pendingMp3Uploads[transferId];
 
   if (Object.keys(pendingMp3Uploads).length === 0 && entry.btn) {
@@ -2719,11 +2710,6 @@ async function handleMp3Upload(event) {
     file.type === "audio/mpeg" || file.name.toLowerCase().endsWith(".mp3");
   if (!isMp3) {
     alert("Μόνο αρχεία MP3!");
-    event.target.value = "";
-    return;
-  }
-  if (file.size > MP3_MAX_SIZE_BYTES) {
-    alert("Το αρχείο είναι πολύ μεγάλο για live αποστολή (Max 8MB)!");
     event.target.value = "";
     return;
   }
