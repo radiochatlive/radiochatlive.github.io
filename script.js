@@ -209,7 +209,7 @@ function playJoinSound() {
     joinSound.play().catch(function () {});
   }
 }
-function showJoinNotice(username, uid, playSoundForOthers) {
+function showJoinNotice(username, uid, playSoundForOthers, isSelf) {
   var container = document.getElementById("msgContainer");
   if (!container || !username) return;
 
@@ -223,7 +223,9 @@ function showJoinNotice(username, uid, playSoundForOthers) {
 
   var notice = document.createElement("div");
   notice.className = "join-notice";
-  notice.textContent = "Καλώς ήρθες " + username + ", radio chat tv live";
+  notice.textContent = isSelf
+    ? "Καλώς ήρθες " + username + ", radio chat tv live"
+    : "Μπήκε στο chat ο " + username;
   container.appendChild(notice);
 
   scrollMessagesToBottom(80);
@@ -1411,7 +1413,7 @@ function setupPresenceInitial() {
       joins.forEach(function (user) {
         if (!user || !user.username || !user.uid) return;
         var isSelf = user.uid === currentUid;
-        showJoinNotice(user.username, user.uid, !isSelf);
+        showJoinNotice(user.username, user.uid, !isSelf, isSelf);
       });
     })
     .subscribe();
@@ -1785,7 +1787,7 @@ async function enterChat(_0x40d31a, _0x3ba976) {
     } catch (_0x1c29e2) {}
   updateUserList();
   updateUnreadBadge();
-  showJoinNotice(currentUser, currentUid, false);
+  showJoinNotice(currentUser, currentUid, false, true);
   scrollMessagesToBottom(200);
 }
 async function adminClearAll() {
