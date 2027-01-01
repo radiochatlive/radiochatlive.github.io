@@ -190,7 +190,7 @@ function showJoinNotice(username, uid, playSoundForOthers) {
 
   var notice = document.createElement("div");
   notice.className = "join-notice";
-  notice.textContent = "Καλώς ήρθε " + username + ", καλή απόλαυση";
+  notice.textContent = "Καλώς ήρθες " + username + ", radio chat tv live";
   container.appendChild(notice);
 
   requestAnimationFrame(function () {
